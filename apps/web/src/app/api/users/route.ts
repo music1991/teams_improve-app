@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { readJson } from "@/lib/jsonStore";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,22 +11,34 @@ export async function GET() {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (session.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-    const users: any[] = (await readJson("users.json")) ?? [];
+    if (session.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    const safe = users.map((u: any) => ({
+    const users = await db.listUsers();
+
+    const safe = users.map((u) => ({
       id: u.id,
       name: u.name ?? null,
+      lastName: u.last_name ?? null,
       email: u.email,
       role: u.role ?? "user",
       verified: !!u.verified,
-      createdAt: u.createdAt,
+      createdAt: u.created_at,
     }));
 
     const res = NextResponse.json(safe);
     res.headers.set("Cache-Control", "no-store");
     return res;
   } catch (err) {
-    console.error("GET /api/users failed:", err);
-    return NextResponse.json({ error: "Error getting users" }, { status: 500 });
+    console.error("GET /admin/users failed:", err);
+    const res = NextResponse.json(
+      process.env.NODE_ENV !== "production"
+        ? { error: "Error getting users", detail: String(err) }
+        : { error: "Error getting users" },
+      { status: 500 }
+    );
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 }

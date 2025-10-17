@@ -1,51 +1,62 @@
 import { NextResponse } from "next/server";
-import { readJson, writeJson } from "@/lib/jsonStore";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function clean(v: unknown, max = 256) {
+  return String(v ?? "").trim().slice(0, max);
+}
+
 export async function POST(req: Request) {
   try {
+    if (!req.headers.get("content-type")?.includes("application/json")) {
+      return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 400 });
+    }
+
     const body = await req.json().catch(() => null);
-    if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-
-    const email = String(body.email || "").trim().toLowerCase();
-    const code  = String(body.code  || "").trim();
-    const now   = new Date();
-
-    const verifs: any[] = (await readJson("verifications.json")) ?? [];
-
-    const candidates = verifs.filter(
-      (v) =>
-        String(v.email || "").toLowerCase() === email &&
-        !v.consumed &&
-        new Date(v.expiresAt) > now
-    );
-    const match = candidates.at(-1);
-
-    if (!match) return NextResponse.json({ error: "Invalid code." }, { status: 400 });
-    if (now > new Date(match.expiresAt)) {
-      return NextResponse.json({ error: "Code has expired." }, { status: 400 });
-    }
-    if (String(match.code).trim() !== code) {
-      return NextResponse.json({ error: "Invalid code." }, { status: 400 });
+    if (!body) {
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
-    for (const v of verifs) {
-      if (String(v.email || "").toLowerCase() === email) v.consumed = true;
-    }
-    await writeJson("verifications.json", verifs);
+    const email = clean(body.email, 254).toLowerCase();
+    const code = clean(body.code, 6);
 
-    const users: any[] = (await readJson("users.json")) ?? [];
-    const user = users.find((u) => String(u.email || "").toLowerCase() === email);
-    if (user) {
-      user.verified = true;
-      await writeJson("users.json", users);
+    if (!email || !/^\d{6}$/.test(code)) {
+      return NextResponse.json({ error: "Invalid params" }, { status: 400 });
     }
 
-    return NextResponse.json({ ok: true });
+    const user = await db.getUserByEmail(email);
+    if (!user) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    if (user.verified) {
+      return NextResponse.json({ error: "User already verified" }, { status: 400 });
+    }
+
+    const verif = await db.getLatestValidVerificationByUserId(user.id, new Date());
+    if (!verif) {
+      return NextResponse.json({ error: "No valid verification" }, { status: 400 });
+    }
+
+    if (verif.code !== code) {
+      return NextResponse.json({ error: "Invalid code" }, { status: 400 });
+    }
+
+    await db.consumeAllForUserId(user.id);
+    await db.markVerifiedById(user.id);
+
+    const res = NextResponse.json({ ok: true });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   } catch (err) {
-    console.error("POST /verify failed:", err);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    console.error("[verify] 500:", err);
+    const payload =
+      process.env.NODE_ENV !== "production"
+        ? { error: "Internal Server Error", detail: String(err) }
+        : { error: "Internal Server Error" };
+    const res = NextResponse.json(payload, { status: 500 });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 }

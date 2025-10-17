@@ -1,64 +1,92 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
-import { CODE_TIME, sendVerificationEmail } from "@/lib/email";
-import { readJson, writeJson } from "@/lib/jsonStore";
+import { db } from "@/lib/db";
+import { CODE_TIME, sendVerificationEmail } from "@/lib/email/verification";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function clean(v: unknown, max = 256) {
+  return String(v ?? "").trim().slice(0, max);
+}
+
+function isAdminEmail(email: string): boolean {
+  const raw = process.env.ADMIN_EMAILS || "";
+  const admins = raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return admins.includes(email.toLowerCase());
+}
+
 export async function POST(req: Request) {
   try {
+    if (!req.headers.get("content-type")?.includes("application/json")) {
+      return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 400 });
+    }
+
     const body = await req.json().catch(() => null);
     if (!body) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
 
-    const name = String(body.name || "").trim();
-    const email = String(body.email || "").trim().toLowerCase();
-    const password = String(body.password || "");
+    const name = clean(body.name, 128) || null;
+    const last_name = clean(body.lastName, 128) || null;
+    const email = clean(body.email, 254).toLowerCase();
+    const password = clean(body.password, 128);
+
     if (!email || !password) {
       return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
     }
 
-    const users = (await readJson<any[]>("users.json")) ?? [];
-    if (users.find((u) => String(u.email).toLowerCase() === email)) {
+    const existing = await db.getUserByEmail(email);
+    if (existing) {
       return NextResponse.json({ error: "Email already registered" }, { status: 400 });
     }
 
-    const admins = ((await readJson<string[]>("admins.json")) ?? []).map(e => e.toLowerCase());
-    const role: "admin" | "user" = admins.includes(email) ? "admin" : "user";
+    const role: "admin" | "user" = isAdminEmail(email) ? "admin" : "user";
+    const password_hash = await bcrypt.hash(password, 10);
+    const id = randomUUID();
 
-    const newUser = {
-      id: randomUUID(),
+    await db.insertUser({
+      id,
       name,
+      last_name,
       email,
-      passwordHash: await bcrypt.hash(password, 10),
-      verified: false,
+      password_hash,
       role,
-      createdAt: new Date().toISOString(),
-    };
-
-    users.push(newUser);
-    await writeJson("users.json", users);
+    });
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + CODE_TIME * 60 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + CODE_TIME * 60 * 1000);
 
-    const verifs = (await readJson<any[]>("verifications.json")) ?? [];
-    verifs.push({ id: randomUUID(), email, code, consumed: false, expiresAt });
-    await writeJson("verifications.json", verifs);
+    await db.upsertVerificationForUser({
+      id: randomUUID(),
+      user_id: id,
+      code,
+      expiresAt,
+    });
 
-    try { await sendVerificationEmail(email, code); }
-    catch {
+    try {
+      await sendVerificationEmail(email, code);
+    } catch (err) {
+      console.error("[register] sendVerificationEmail failed:", err);
       return NextResponse.json({ error: "Could not send verification email" }, { status: 500 });
     }
 
     return NextResponse.json({
       ok: true,
-      expiresAt,
+      user_id: id,
+      expiresAt: expiresAt.toISOString(),
       ...(process.env.NODE_ENV !== "production" ? { devCode: code } : {}),
     });
   } catch (err) {
-    console.error("POST /register failed:", err);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    console.error("[register] 500:", err);
+    const payload =
+      process.env.NODE_ENV !== "production"
+        ? { error: "Internal Server Error", detail: String(err) }
+        : { error: "Internal Server Error" };
+    const res = NextResponse.json(payload, { status: 500 });
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 }
