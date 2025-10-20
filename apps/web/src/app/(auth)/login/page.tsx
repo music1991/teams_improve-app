@@ -1,8 +1,10 @@
 "use client";
-import Link from "next/link";
+
+import PasswordField from "@/components/PasswordField";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,9 +43,13 @@ export default function LoginPage() {
 
     if (res.ok) {
       router.replace("/");
+      router.refresh();
     }
   }
 
+  const handleRedirect = (path: string) => router.push(path);
+
+  
   return (
     <form onSubmit={handleSubmit} className="max-w-sm mx-auto space-y-4">
       <h1 className="text-2xl font-bold">Sign In</h1>
@@ -54,12 +60,9 @@ export default function LoginPage() {
         onChange={(e) => setForm({ ...form, email: e.target.value })}
         suppressHydrationWarning
       />
-      <input
-        className="w-full border p-2"
-        type="password"
-        placeholder="Password"
+      <PasswordField
+        value={form.password}
         onChange={(e) => setForm({ ...form, password: e.target.value })}
-        suppressHydrationWarning
       />
       {loading ?
         (
@@ -73,22 +76,35 @@ export default function LoginPage() {
           suppressHydrationWarning
         >
           Login
-        </button>}
+        </button>
+      }
 
       {showWarningRedirect && (
-        <div className="flex flex-col items-center space-y-2">
-          <span className="text-red-600 text-sm text-center">
+        <div className="flex flex-col items-center space-y-2 p-3 border border-amber-200 bg-amber-50 rounded-md">
+          <span className="text-amber-700 text-sm text-center">
             Your account is not verified. <br />
-            You will be redirected to the verification page in 5 seconds...
+             You will be redirected to the verification page in 5 seconds...
           </span>
         </div>
       )}
 
-      <div className="text-sm text-center">
-        <span className="text-muted-foreground">Don’t have an account?</span>{" "}
-        <Link href={{ pathname: "/register" }} replace className="underline hover:no-underline">
+      <div className="text-sm justify-between flex flex-row pl-2 pr-2">
+        <button 
+            type="button"
+            onClick={ () => handleRedirect('/register') }
+            className="underline hover:no-underline active:scale-95 transition-transform duration-150"
+            suppressHydrationWarning
+          >
           REGISTER HERE
-        </Link>
+        </button>
+        <button 
+          type="button"
+          onClick={ () => handleRedirect('/forgot') }
+          className="hover:no-underline active:scale-95 transition-transform duration-150"
+          suppressHydrationWarning
+          >
+          Forgot your password?
+        </button>
       </div>
 
       <div className="mt-12 flex gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex-col">
@@ -102,8 +118,8 @@ export default function LoginPage() {
           <span>
             <span className="font-medium">.Email:</span>{" "}
             <code className="font-mono">admin@gmail.com</code>{" "}
-            </span>
-            <span>
+          </span>
+          <span>
             <span className="font-medium">.Password:</span>{" "}
             <code className="font-mono">admin</code>
           </span>

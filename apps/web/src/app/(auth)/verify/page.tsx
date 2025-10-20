@@ -1,7 +1,9 @@
 "use client";
+
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+
 
 export default function VerifyPage() {
   const [form, setForm] = useState({ email: "", code: "" });
@@ -21,7 +23,7 @@ export default function VerifyPage() {
       const data = await res.json();
       data.error ? toast.error(data.error) : toast.success("Verify correct.");
 
-      if (res.ok) router.replace("/");
+      if (res.ok) router.replace("/login");
       setLoading(false);
     }
   }
@@ -38,6 +40,10 @@ export default function VerifyPage() {
       <input
         className="w-full border p-2"
         placeholder="Code"
+        type="text"
+        maxLength={6}
+        pattern="[0-9]*"
+        inputMode="numeric"
         onChange={(e) => setForm({ ...form, code: e.target.value })}
       />
       

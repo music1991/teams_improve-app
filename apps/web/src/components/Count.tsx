@@ -1,5 +1,7 @@
 "use client";
+
 import { useEffect, useMemo, useState } from "react";
+
 
 function format(msLeft: number) {
   if (msLeft < 0) msLeft = 0;
@@ -29,7 +31,6 @@ export default function Countdown({
 
   useEffect(() => {
     if (done && onDone) onDone();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
 
   return (

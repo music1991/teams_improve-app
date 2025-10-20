@@ -1,4 +1,5 @@
 import "server-only";
+import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SignJWT, jwtVerify } from "jose";
 
@@ -24,22 +25,27 @@ export async function verifySessionToken(token: string) {
   return { sub: String(payload.sub), role } as Session;
 }
 
-const isProd = process.env.NODE_ENV === "production";
 const COOKIE_OPTS = {
   httpOnly: true,
   sameSite: "lax" as const,
   path: "/",
-  secure: isProd,
+  secure: process.env.NODE_ENV === "production",
   maxAge: 60 * 60 * 3,
 };
 
-export async function setSession(userId: string, role: Role) {
+/** Sets cookies and RETURNS a NextResponse */
+export async function setSession(userId: string, role: Role, name: string) {
   const token = await signSessionToken(userId, role);
-  const jar = await cookies();
-  jar.set("session", token, COOKIE_OPTS);
-  jar.set("role", role, COOKIE_OPTS);
+
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set("session", token, COOKIE_OPTS);
+  res.cookies.set("role", role, COOKIE_OPTS);
+  res.cookies.set("name", name, COOKIE_OPTS);
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
 
+/** Reads the session from request cookies */
 export async function getSession(): Promise<Session | null> {
   const jar = await cookies();
   const token = jar.get("session")?.value;
@@ -51,8 +57,12 @@ export async function getSession(): Promise<Session | null> {
   }
 }
 
-// export async function clearSession() {
-//   const jar = await cookies();
-//   jar.delete("session");
-//   jar.delete("role");
-// }
+/** Clears cookies and RETURNS a NextResponse */
+export function clearSession() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set("session", "", { ...COOKIE_OPTS, maxAge: 0 });
+  res.cookies.set("role", "", { ...COOKIE_OPTS, maxAge: 0 });
+  res.cookies.set("name", "", { ...COOKIE_OPTS, maxAge: 0 });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
