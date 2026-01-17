@@ -1,29 +1,49 @@
-export default function getCroppedImg(imageSrc: string, pixelCrop: any): Promise<string> {
+export default async function getCroppedImg(imageSrc: string, pixelCrop: any): Promise<string> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.src = imageSrc;
-    image.crossOrigin = 'anonymous';
+    
     image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = pixelCrop.width;
-      canvas.height = pixelCrop.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return reject();
+      try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        if (!ctx) {
+          reject(new Error('Could not get canvas context'));
+          return;
+        }
 
-      ctx.drawImage(
-        image,
-        pixelCrop.x,
-        pixelCrop.y,
-        pixelCrop.width,
-        pixelCrop.height,
-        0,
-        0,
-        pixelCrop.width,
-        pixelCrop.height
-      );
+        canvas.width = pixelCrop.width;
+        canvas.height = pixelCrop.height;
 
-      resolve(canvas.toDataURL('image/png'));
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        ctx.drawImage(
+          image,
+          pixelCrop.x,
+          pixelCrop.y,
+          pixelCrop.width,
+          pixelCrop.height,
+          0,
+          0,
+          pixelCrop.width,
+          pixelCrop.height
+        );
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        
+        if (dataUrl.length < 1000) {
+          reject(new Error('Cropped image is empty'));
+          return;
+        }
+        
+        resolve(dataUrl);
+      } catch (error) {
+        reject(error);
+      }
     };
-    image.onerror = reject;
+    
+    image.onerror = () => reject(new Error('Failed to load image for cropping'));
   });
 }
