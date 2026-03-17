@@ -1,10 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  Loader2,
+  UserPlus,
+  CheckCircle2,
+  BarChart3,
+  Trash2,
+  Send,
+  ClipboardList,
+  ChevronRight,
+  AlertCircle,
+  PlayCircle,
+  Clock3,
+  FileText,
+  Target,
+  Ban,
+  ArrowLeft,
+} from "lucide-react";
+import { toast } from "sonner";
 
 interface User {
   id: string;
   name: string | null;
+  lastName: string | null;
   email: string;
   role: "user" | "admin";
   status: "active" | "inactive";
@@ -12,247 +31,649 @@ interface User {
   lastSeen: string | null;
   tasksAssigned: number;
   tasksCompleted: number;
+  productivityScore: number;
+}
+
+type TaskStatus = "pending" | "in-progress" | "completed";
+
+interface UserTaskDetails {
+  instructions?: string;
+  requirements?: string[];
+  estimatedHours?: number;
+  type?: string;
+  userNotes?: string;
+}
+
+interface UserTask {
+  id: string;
+  template_id?: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  progress: number;
+  assigned_date?: string;
+  due_date?: string;
+  completed_date?: string | null;
+  details?: UserTaskDetails | string | null;
+  assigned_by_name?: string | null;
+}
+
+function parseTaskDetails(details: UserTask["details"]): UserTaskDetails {
+  if (!details) return {};
+  if (typeof details === "string") {
+    try {
+      return JSON.parse(details);
+    } catch {
+      return {};
+    }
+  }
+  return details;
+}
+
+function getTaskStatusUI(status: TaskStatus) {
+  switch (status) {
+    case "pending":
+      return {
+        label: "Pendiente",
+        icon: AlertCircle,
+        badge: "bg-amber-100 text-amber-700 border-amber-200",
+        bar: "bg-amber-500",
+      };
+    case "in-progress":
+      return {
+        label: "En progreso",
+        icon: PlayCircle,
+        badge: "bg-blue-100 text-blue-700 border-blue-200",
+        bar: "bg-blue-500",
+      };
+    case "completed":
+      return {
+        label: "Completada",
+        icon: CheckCircle2,
+        badge: "bg-emerald-100 text-emerald-700 border-emerald-200",
+        bar: "bg-emerald-500",
+      };
+    default:
+      return {
+        label: "Pendiente",
+        icon: AlertCircle,
+        badge: "bg-gray-100 text-gray-700 border-gray-200",
+        bar: "bg-gray-400",
+      };
+  }
 }
 
 export default function AdminUserManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-
-  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [tasksLoading, setTasksLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
+  const [userTasks, setUserTasks] = useState<UserTask[]>([]);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"user" | "task">("user");
 
-    (async () => {
-      try {
-        setError(null);
-        setLoadingUsers(true);
+  const loadUsers = async () => {
+    try {
+      setLoading(true);
+      setError(null);
 
-        const res = await fetch("/api/users?withMetrics=1", { cache: "no-store" });
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.error ?? "Error cargando usuarios");
-        }
+      const res = await fetch("/api/dashboard/admin/users", { cache: "no-store" });
+      if (!res.ok) throw new Error("No se pudieron cargar los usuarios");
 
-        const data: User[] = await res.json();
-        if (!alive) return;
+      const data = await res.json();
+      setUsers(data);
 
-        setUsers(data);
-        setSelectedUserId((prev) => prev ?? data[0]?.id ?? null);
-      } catch (e: any) {
-        if (!alive) return;
-        setError(e?.message ?? "Error");
-      } finally {
-        if (alive) setLoadingUsers(false);
+      if (data.length > 0 && !selectedUserId) {
+        setSelectedUserId(data[0].id);
       }
-    })();
+    } catch (e: any) {
+      setError(e.message);
+      toast.error(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    return () => {
-      alive = false;
-    };
+  const loadTasksForUser = async (userId: string) => {
+    try {
+      setTasksLoading(true);
+
+      const res = await fetch(`/api/dashboard/admin/users/${userId}/tasks`, {
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        throw new Error("No se pudieron cargar las tareas del usuario");
+      }
+
+      const data = await res.json();
+      const tasks = data.tasks || [];
+
+      setUserTasks(tasks);
+      setSelectedTaskId(tasks[0]?.id ?? null);
+    } catch (e: any) {
+      toast.error(e.message || "No se pudieron cargar las tareas del usuario");
+      setUserTasks([]);
+      setSelectedTaskId(null);
+    } finally {
+      setTasksLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadUsers();
   }, []);
 
-  const selectedUser = useMemo(() => {
-    if (!selectedUserId) return null;
-    return users.find((u) => u.id === selectedUserId) ?? null;
-  }, [users, selectedUserId]);
+  useEffect(() => {
+    if (selectedUserId) {
+      setViewMode("user");
+      setSelectedTaskId(null);
+      loadTasksForUser(selectedUserId);
+    }
+  }, [selectedUserId]);
 
-  const updateUserStatus = async (userId: string, newStatus: User["status"]) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: newStatus } : u)));
+  const selectedUser = useMemo(
+    () => users.find((u) => u.id === selectedUserId) || null,
+    [users, selectedUserId]
+  );
 
-    // TODO: cuando tenga endpoint PATCH:
-    // const prevUsers = users;
-    // const res = await fetch(`/api/admin/users/${userId}/status`, {...})
-    // if (!res.ok) rollback/refetch
+  const selectedTask = useMemo(
+    () => userTasks.find((t) => t.id === selectedTaskId) || null,
+    [userTasks, selectedTaskId]
+  );
+
+  const getStatusUI = (status: User["status"]) => {
+    const isActive = status === "active";
+    return {
+      bg: isActive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600",
+      dot: isActive ? "bg-green-500" : "bg-gray-400",
+      label: isActive ? "En línea" : "Desconectado",
+    };
   };
 
-  const updateUserRole = async (userId: string, newRole: User["role"]) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
-    // TODO: conectar a PATCH role
+  const formatDate = (val: string | null | undefined) =>
+    val
+      ? new Date(val).toLocaleString([], { dateStyle: "short", timeStyle: "short" })
+      : "—";
+
+  const openTaskDetail = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    setViewMode("task");
   };
 
-  const getStatusColor = (status: User["status"]) =>
-    status === "active" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800";
-
-  const getRoleColor = (role: User["role"]) =>
-    role === "admin" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800";
-
-  const formatDate = (value: string | null, mode: "date" | "datetime" = "date") => {
-    if (!value) return "—";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "—";
-    return mode === "date" ? d.toLocaleDateString() : d.toLocaleString();
+  const backToUserView = () => {
+    setViewMode("user");
   };
 
-  if (loadingUsers) {
-    return <div className="p-6 text-gray-600">Cargando usuarios...</div>;
+  if (loading) {
+    return (
+      <div className="flex h-96 flex-col items-center justify-center space-y-4">
+        <Loader2 className="h-10 w-10 animate-spin text-green-600" />
+        <p className="animate-pulse text-gray-500">Sincronizando panel de control...</p>
+      </div>
+    );
   }
 
-  const isUserOnline = (lastSeenAt: string | null) => {
-    if (!lastSeenAt) return false;
-    const last = new Date(lastSeenAt).getTime();
-    const now = Date.now();
-    return now - last <= 12 * 60 * 1000; // 12 minutos
-  };
-
   return (
-    <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-xl font-semibold">Gestión de Usuarios</h2>
-        <button className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg font-medium">
-          + Agregar Usuario
-        </button>
-      </div>
-
-      {error ? (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+    <div className="mx-auto max-w-7xl space-y-6 p-6">
+      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Gestión de Usuarios</h2>
+          <p className="text-sm text-gray-500">
+            Monitorea la actividad y rendimiento de tu equipo.
+          </p>
         </div>
-      ) : null}
+        <button className="flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-white shadow-sm transition-all hover:bg-green-700">
+          <UserPlus size={18} />
+          <span>Nuevo Usuario</span>
+        </button>
+      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* LISTA */}
-        <div className="space-y-4">
-          {users.map((user) => (
-            <div
-              key={user.id}
-              className={`border rounded-lg p-4 cursor-pointer transition-all hover:shadow-md ${
-                selectedUserId === user.id ? "ring-2 ring-green-500" : ""
-              }`}
-              onClick={() => setSelectedUserId(user.id)}
-            >
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h3 className="font-semibold">{user.name ?? "—"}</h3>
-                  <p className="text-gray-600 text-sm">{user.email}</p>
-                </div>
-                <div className="flex gap-2">
-                  <span className={`px-2 py-1 rounded text-xs font-medium ${getRoleColor(user.role)}`}>
-                    {user.role}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="max-h-[700px] space-y-3 overflow-y-auto pr-2 lg:col-span-1">
+          {users.map((user) => {
+            const ui = getStatusUI(user.status);
+            const progress =
+              user.tasksAssigned > 0
+                ? Math.round((user.tasksCompleted / user.tasksAssigned) * 100)
+                : 0;
+
+            return (
+              <div
+                key={user.id}
+                onClick={() => setSelectedUserId(user.id)}
+                className={`group relative cursor-pointer rounded-2xl border p-4 transition-all ${
+                  selectedUserId === user.id
+                    ? "border-green-500 bg-white shadow-md ring-1 ring-green-500"
+                    : "border-gray-200 bg-white hover:border-green-300"
+                }`}
+              >
+                <div className="mb-3 flex items-start justify-between">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-bold text-gray-900">
+                      {user.name} {user.lastName}
+                    </h3>
+                    <p className="truncate text-xs text-gray-500">{user.email}</p>
+                  </div>
+                  <span
+                    className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${ui.bg}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${ui.dot}`} />
+                    {ui.label}
                   </span>
-                  {/* <span className={`px-2 py-1 rounded text-xs font-medium ${isUserOnline(selectedUser.lastSeen) ? "Activo" : "Inactivo"}`}> 
-                    {user.status === "active" ? "Activo" : "Inactivo"}
-                  </span> */}
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4 text-sm text-gray-600">
-                <div>
-                  <p>Último login: {formatDate(user.lastLogin, "date")}</p>
-                  <p>
-                    Tareas: {user.tasksCompleted}/{user.tasksAssigned}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <div className="bg-gray-200 rounded-full h-2 mb-1">
+                <div className="space-y-2">
+                  <div className="flex justify-between text-[11px] text-gray-500">
+                    <span>Productividad</span>
+                    <span className="font-medium text-gray-700">{progress}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
                     <div
-                      className="bg-green-500 h-2 rounded-full"
-                      style={{
-                        width: `${user.tasksAssigned > 0 ? (user.tasksCompleted / user.tasksAssigned) * 100 : 0}%`,
-                      }}
+                      className={`h-full transition-all duration-500 ${
+                        progress > 70 ? "bg-green-500" : "bg-amber-500"
+                      }`}
+                      style={{ width: `${progress}%` }}
                     />
                   </div>
-                  <span className="text-xs">
-                    {user.tasksAssigned > 0 ? Math.round((user.tasksCompleted / user.tasksAssigned) * 100) : 0}%
-                    completado
-                  </span>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        <div className="bg-gray-50 rounded-lg p-6">
-          {selectedUserId ? (
-            selectedUser ? (
-              <div>
-                <div className="flex justify-between items-start mb-6">
-                  <h3 className="text-lg font-semibold">Detalles del Usuario</h3>
-                  <div className="flex gap-2">
-                    {/* <span className={`px-2 py-1 rounded text-xs font-medium ${getRoleColor(selectedUser.role)}`}>
-                      {selectedUser.role}
-                    </span> */}
-                    <span className={`px-2 py-1 rounded text-xs font-medium ${getStatusColor(selectedUser.status)}`}>
-                      {selectedUser.status === "active" ? "Activo" : "Inactivo"}
-                    </span>
+        <div className="lg:col-span-2">
+          {selectedUser ? (
+            <div className="sticky top-6 rounded-3xl border border-gray-200 bg-white p-8 shadow-sm">
+              {viewMode === "user" ? (
+                <>
+                  <div className="mb-8 flex flex-col items-start justify-between gap-6 border-b border-gray-100 pb-6 md:flex-row">
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-green-500 to-green-700 text-2xl font-bold text-white">
+                        {selectedUser.name?.[0]}
+                      </div>
+                      <div>
+                        <h3 className="text-xl font-bold text-gray-900">
+                          {selectedUser.name} {selectedUser.lastName}
+                        </h3>
+                        <div className="mt-1 flex items-center gap-2">
+                          <span className="text-sm text-gray-500">{selectedUser.email}</span>
+                          <span className="h-1 w-1 rounded-full bg-gray-300" />
+                          <span className="text-xs font-semibold uppercase tracking-tighter text-purple-600">
+                            {selectedUser.role}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex w-full gap-2 md:w-auto">
+                      <button className="flex-1 rounded-xl bg-gray-100 p-2 text-gray-600 transition-colors hover:bg-gray-200 md:flex-none">
+                        <Trash2 size={20} />
+                      </button>
+                      <button className="flex-1 rounded-xl bg-green-600 px-6 py-2 font-medium text-white shadow-sm transition-all hover:bg-green-700 md:flex-none">
+                        Enviar Mensaje
+                      </button>
+                    </div>
                   </div>
+
+                  <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+                    <section className="space-y-6">
+                      <h4 className="text-sm font-bold uppercase tracking-widest text-gray-400">
+                        Estadísticas de Trabajo
+                      </h4>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
+                          <p className="mb-1 text-xs font-medium text-blue-600">Tareas Totales</p>
+                          <p className="text-2xl font-bold text-blue-900">
+                            {selectedUser.tasksAssigned}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl border border-green-100 bg-green-50 p-4">
+                          <p className="mb-1 text-xs font-medium text-green-600">Completadas</p>
+                          <p className="text-2xl font-bold text-green-900">
+                            {selectedUser.tasksCompleted}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="rounded-2xl border border-purple-100 bg-purple-50 p-4">
+                        <div className="mb-2 flex items-center justify-between">
+                          <p className="text-xs font-medium text-purple-600">
+                            Score de Productividad
+                          </p>
+                          <BarChart3 size={16} className="text-purple-400" />
+                        </div>
+                        <p className="text-3xl font-black text-purple-900">
+                          {selectedUser.productivityScore}
+                          <span className="text-sm font-normal text-purple-500">/100</span>
+                        </p>
+                      </div>
+                    </section>
+
+                    <section className="space-y-6">
+                      <h4 className="text-sm font-bold uppercase tracking-widest text-gray-400">
+                        Actividad Reciente
+                      </h4>
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-lg bg-gray-100 p-2 text-gray-500">
+                            <CheckCircle2 size={18} />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">Último Login</p>
+                            <p className="text-xs text-gray-500">
+                              {formatDate(selectedUser.lastLogin)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-lg bg-gray-100 p-2 text-gray-500">
+                            <Send size={18} />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">
+                              Visto por última vez
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              {formatDate(selectedUser.lastSeen)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 pt-4">
+                        <button
+                          disabled
+                          className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-gray-200 py-3 font-medium text-gray-500"
+                          title="Esta acción se gestionará desde la pestaña de asignación de tareas"
+                        >
+                          <Ban size={16} />
+                          Asignar Nueva Tarea
+                        </button>
+                        <button className="w-full rounded-xl border border-gray-200 py-3 font-medium text-gray-600 transition-all hover:bg-gray-50">
+                          Descargar Reporte Mensual
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+
+                  <div className="mt-8 border-t border-gray-100 pt-8">
+                    <div className="mb-5">
+                      <h4 className="text-lg font-semibold text-gray-900">
+                        Tareas asignadas
+                      </h4>
+                      <p className="mt-1 text-sm text-gray-500">
+                        Visualiza el progreso y los detalles de las tareas del usuario.
+                      </p>
+                    </div>
+
+                    {tasksLoading ? (
+                      <div className="flex h-48 items-center justify-center rounded-2xl border border-gray-200 bg-gray-50">
+                        <div className="flex items-center gap-3 text-gray-500">
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <span>Cargando tareas...</span>
+                        </div>
+                      </div>
+                    ) : userTasks.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-10 text-center text-gray-500">
+                        Este usuario no tiene tareas asignadas.
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4">
+                        <div className="mb-4 flex items-center gap-2">
+                          <ClipboardList size={18} className="text-green-600" />
+                          <h5 className="font-semibold text-gray-900">Lista de tareas</h5>
+                        </div>
+
+                        <div className="space-y-3">
+                          {userTasks.map((task) => {
+                            const statusUI = getTaskStatusUI(task.status);
+                            const StatusIcon = statusUI.icon;
+
+                            return (
+                              <button
+                                key={task.id}
+                                type="button"
+                                onClick={() => openTaskDetail(task.id)}
+                                className="w-full rounded-2xl border border-gray-200 bg-white p-4 text-left transition-all hover:border-gray-300 hover:shadow-sm"
+                              >
+                                <div className="mb-2 flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="truncate font-semibold text-gray-900">
+                                      {task.title}
+                                    </p>
+                                    <p className="mt-1 line-clamp-2 text-sm text-gray-500">
+                                      {task.description}
+                                    </p>
+                                  </div>
+
+                                  <ChevronRight size={18} className="text-gray-400" />
+                                </div>
+
+                                <div className="flex items-center justify-between">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${statusUI.badge}`}
+                                  >
+                                    <StatusIcon size={14} />
+                                    {statusUI.label}
+                                  </span>
+
+                                  <span className="text-xs font-medium text-gray-500">
+                                    {task.progress ?? 0}%
+                                  </span>
+                                </div>
+
+                                <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100">
+                                  <div
+                                    className={`h-full rounded-full ${statusUI.bar}`}
+                                    style={{ width: `${task.progress ?? 0}%` }}
+                                  />
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : selectedTask ? (
+                (() => {
+                  const details = parseTaskDetails(selectedTask.details);
+                  const statusUI = getTaskStatusUI(selectedTask.status);
+                  const StatusIcon = statusUI.icon;
+
+                  return (
+                    <div className="space-y-6">
+                      <div className="border-b border-gray-100 pb-5">
+                        <button
+                          type="button"
+                          onClick={backToUserView}
+                          className="mb-4 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                        >
+                          <ArrowLeft size={16} />
+                          Volver al usuario
+                        </button>
+
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                          <div>
+                            <div className="mb-2">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${statusUI.badge}`}
+                              >
+                                <StatusIcon size={14} />
+                                {statusUI.label}
+                              </span>
+                            </div>
+
+                            <h4 className="text-3xl font-semibold text-gray-900">
+                              {selectedTask.title}
+                            </h4>
+                            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
+                              {selectedTask.description}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-gray-200 bg-gray-50 px-5 py-4 text-sm">
+                            <div className="flex items-center gap-2 text-gray-700">
+                              <Target size={16} className="text-green-600" />
+                              <span className="font-medium">Avance actual</span>
+                            </div>
+                            <p className="mt-1 text-3xl font-bold text-gray-900">
+                              {selectedTask.progress ?? 0}%
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-700">
+                            <Clock3 size={16} className="text-blue-600" />
+                            Fecha límite
+                          </div>
+                          <p className="text-sm text-gray-900">
+                            {formatDate(selectedTask.due_date)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-700">
+                            <Clock3 size={16} className="text-violet-600" />
+                            Horas estimadas
+                          </div>
+                          <p className="text-sm text-gray-900">
+                            {details.estimatedHours ? `${details.estimatedHours}h` : "—"}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-700">
+                            <FileText size={16} className="text-amber-600" />
+                            Tipo
+                          </div>
+                          <p className="text-sm capitalize text-gray-900">
+                            {details.type || "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {details.instructions && (
+                        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                          <h5 className="mb-2 font-medium text-gray-900">Instrucciones</h5>
+                          <p className="text-sm leading-6 text-gray-600">
+                            {details.instructions}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+                        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+                          <h5 className="mb-3 font-medium text-gray-900">Requisitos</h5>
+
+                          {details.requirements && details.requirements.length > 0 ? (
+                            <ul className="space-y-2">
+                              {details.requirements.map((req, index) => (
+                                <li
+                                  key={`${req}-${index}`}
+                                  className="flex items-start gap-3 rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700"
+                                >
+                                  <span className="mt-1 h-2 w-2 rounded-full bg-green-500" />
+                                  <span>{req}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-sm text-gray-500">
+                              No hay requisitos definidos.
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+                          <h5 className="mb-4 font-medium text-gray-900">
+                            Resumen de progreso
+                          </h5>
+
+                          <div>
+                            <div className="mb-2 flex items-center justify-between">
+                              <span className="text-sm font-medium text-gray-700">
+                                Progreso
+                              </span>
+                              <span className="text-sm font-semibold text-gray-900">
+                                {selectedTask.progress ?? 0}%
+                              </span>
+                            </div>
+
+                            <div className="h-3 overflow-hidden rounded-full bg-gray-100">
+                              <div
+                                className={`h-full rounded-full ${statusUI.bar}`}
+                                style={{ width: `${selectedTask.progress ?? 0}%` }}
+                              />
+                            </div>
+
+                            {details.userNotes && (
+                              <div className="mt-4 rounded-xl bg-gray-50 p-3">
+                                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500">
+                                  Notas del usuario
+                                </p>
+                                <p className="text-sm text-gray-700">
+                                  {details.userNotes}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                              Asignada
+                            </p>
+                            <p className="mt-1 text-sm text-gray-900">
+                              {formatDate(selectedTask.assigned_date)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                              Completada
+                            </p>
+                            <p className="mt-1 text-sm text-gray-900">
+                              {formatDate(selectedTask.completed_date)}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                              Asignada por
+                            </p>
+                            <p className="mt-1 text-sm text-gray-900">
+                              {selectedTask.assigned_by_name || "—"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="flex min-h-[400px] items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-gray-50 text-center text-gray-500">
+                  Selecciona una tarea para ver sus detalles.
                 </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Nombre</label>
-                    <p className="mt-1 text-gray-900">{selectedUser.name ?? "—"}</p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Email</label>
-                    <p className="mt-1 text-gray-900">{selectedUser.email}</p>
-                  </div>
-
-                  {/* <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Rol</label>
-                      <select
-                        value={selectedUser.role}
-                        onChange={(e) => updateUserRole(selectedUser.id, e.target.value as User["role"])}
-                        className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      >
-                        <option value="user">Usuario</option>
-                        <option value="admin">Administrador</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Estado</label>
-                      <select
-                        value={selectedUser.status}
-                        onChange={(e) => updateUserStatus(selectedUser.id, e.target.value as User["status"])}
-                        className="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-                      >
-                        <option value="active">Activo</option>
-                        <option value="inactive">Inactivo</option>
-                      </select>
-                    </div>
-                  </div> */}
-
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <p>
-                        <strong>Tareas Asignadas:</strong> {selectedUser.tasksAssigned}
-                      </p>
-                      <p>
-                        <strong>Completadas:</strong> {selectedUser.tasksCompleted}
-                      </p>
-                    </div>
-                    <div>
-                      <p>
-                        <strong>Último Login:</strong>
-                      </p>
-                      <p>{formatDate(selectedUser.lastLogin, "datetime")}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 pt-4">
-                    <button className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm">
-                      Asignar Tareas
-                    </button>
-                    <button className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded text-sm">
-                      Ver Reporte
-                    </button>
-                    <button className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded text-sm">
-                      Eliminar
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="text-gray-600">No se pudo cargar el usuario.</div>
-            )
+              )}
+            </div>
           ) : (
-            <div className="text-center text-gray-500 py-8">
-              <span className="text-4xl mb-2 block">👥</span>
-              <p>Selecciona un usuario para ver los detalles</p>
+            <div className="flex h-full min-h-[400px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-gray-200 bg-gray-50 p-12 text-center">
+              <div className="mb-4 rounded-2xl bg-white p-4 shadow-sm">
+                <Loader2 size={32} className="animate-pulse text-gray-300" />
+              </div>
+              <h3 className="text-lg font-bold text-gray-900">Selecciona un miembro</h3>
+              <p className="max-w-xs text-sm text-gray-500">
+                Haz clic en un usuario de la lista de la izquierda para ver su
+                rendimiento detallado.
+              </p>
             </div>
           )}
         </div>
