@@ -1,7 +1,10 @@
+import { API_BASE_URL } from '@/lib/constants';
 import { NextResponse } from 'next/server';
 
+
+
 // Asegúrate de incluir el path completo /api/resources
-const NODE_BACKEND_URL = 'http://localhost:4000/api/resources';
+const NODE_BACKEND_URL = `${API_BASE_URL}/resources`;
 
 export async function GET() {
   try {
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("❌ Proxy Error:", error);
     return NextResponse.json(
-      { success: false, message: "Error de conexión con el servidor de recursos" }, 
+      { success: false, message: API_BASE_URL }, 
       { status: 500 }
     );
   }

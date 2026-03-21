@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { dashboardDb } from "@/lib/dashboard-db";
+import { API_BASE_URL } from "@/lib/constants";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const isProd = process.env.NODE_ENV === 'production';
+
+// Si es producción usa la URL de Vercel, si no, usa localhost
 
 const jsonResponse = (data: any, status = 200) => {
   return NextResponse.json(data, {
@@ -54,7 +59,9 @@ export async function GET() {
 
     try {
           
-      const socketUrl = `http://localhost:4000/api/online-ids?t=${Date.now()}`;
+
+
+const socketUrl = `${API_BASE_URL}/api/online-ids?t=${Date.now()}`;
 
       const socketRes = await fetch(socketUrl, {
         method: "GET",
