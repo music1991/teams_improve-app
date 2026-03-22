@@ -1,13 +1,14 @@
 "use client";
 
-import { API_BASE_URL } from "@/lib/constants";
 import { useEffect } from "react";
 import { io, Socket } from "socket.io-client";
 
+const urlService = process.env.NEXT_PUBLIC_SERVICES_URL;
 // 1. Exportamos la instancia del socket. 
 // Esto permite que el Admin u otros componentes importen 'socket' 
 // y usen la MISMA conexión sin crear duplicados.
-export const socket: Socket = io(API_BASE_URL, { 
+export const socket: Socket = io(urlService, { 
+  transports: ['websocket'],
   autoConnect: false,
   reconnection: true,
   reconnectionAttempts: 5,
@@ -24,7 +25,8 @@ function useSocketPresence(user: any) {
       return;
     }
 
-    console.log("llega", user)
+/*     console.log("llega", user)
+    console.log("llega variable", urlService) */
 
     const onConnect = () => {
         

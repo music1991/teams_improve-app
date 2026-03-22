@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { dashboardDb } from "@/lib/dashboard-db";
-import { API_BASE_URL } from "@/lib/constants";
+
+const urlService = process.env.NEXT_PUBLIC_SERVICES_URL;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +22,8 @@ export const formatUser = (u: any, onlineUsers: any[] = []) => {
   // Buscamos si existe algún objeto cuyo userId coincida con u.id
   const isOnline = onlineUsers.some(user => user.userId === u.id);
 
-  console.log("Carga onlineUsers (total):", onlineUsers.length);
-  console.log(`¿Usuario ${u.name} online?:`, isOnline);
+console.log("Carga onlineUsers (total):", onlineUsers);
+  console.log(`¿Usuario ${u.name} online?:`, isOnline); 
 
   return {
     id: u.id,
@@ -58,10 +59,7 @@ export async function GET() {
     let onlineIds: string[] = [];
 
     try {
-          
-
-
-const socketUrl = `${API_BASE_URL}/api/online-ids?t=${Date.now()}`;
+      const socketUrl = `${urlService}/online-ids?t=${Date.now()}`;
 
       const socketRes = await fetch(socketUrl, {
         method: "GET",
@@ -71,13 +69,8 @@ const socketUrl = `${API_BASE_URL}/api/online-ids?t=${Date.now()}`;
         },
       });
 
-         
-
       if (socketRes.ok) {
-
-
         onlineIds = await socketRes.json();
-         console.log("llega 3 peticion", onlineIds)
       }
     } catch (e: any) {
       console.error("Socket presence error:", e.message);
