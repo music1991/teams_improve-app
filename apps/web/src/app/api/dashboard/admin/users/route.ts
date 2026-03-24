@@ -2,8 +2,14 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { dashboardDb } from "@/lib/dashboard-db";
 
+const urlService = process.env.NEXT_PUBLIC_SERVICES_URL;
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const isProd = process.env.NODE_ENV === 'production';
+
+// Si es producción usa la URL de Vercel, si no, usa localhost
 
 const jsonResponse = (data: any, status = 200) => {
   return NextResponse.json(data, {
@@ -12,14 +18,19 @@ const jsonResponse = (data: any, status = 200) => {
   });
 };
 
-const formatUser = (u: any, onlineIds: string[] = []) => {
-  const isOnline = onlineIds.includes(u.id);
+export const formatUser = (u: any, onlineUsers: any[] = []) => {
+  // Buscamos si existe algún objeto cuyo userId coincida con u.id
+  const isOnline = onlineUsers.some(user => user.userId === u.id);
+
+console.log("Carga onlineUsers (total):", onlineUsers);
+  console.log(`¿Usuario ${u.name} online?:`, isOnline); 
 
   return {
     id: u.id,
     name: u.name ?? "Sin nombre",
     email: u.email,
     role: (u.role ?? "user") as "user" | "admin",
+    // Si está en la lista, forzamos "active"
     status: isOnline ? "active" : (u.status ?? "inactive"),
     verified: !!u.verified,
     createdAt: u.created_at || new Date().toISOString(),
@@ -44,10 +55,11 @@ export async function GET() {
       return jsonResponse({ error: "Forbidden" }, 403);
     }
 
+
     let onlineIds: string[] = [];
 
     try {
-      const socketUrl = `http://localhost:4000/api/online-ids?t=${Date.now()}`;
+      const socketUrl = `${urlService}/online-ids?t=${Date.now()}`;
 
       const socketRes = await fetch(socketUrl, {
         method: "GET",
