@@ -1,6 +1,5 @@
-import "server-only";
 import { sql } from "./db";
-import { AdminStats, DashboardTask, UserStats, UserWithMetrics } from "@/app/types/types";
+import { AdminStats, DashboardTask, DashboardTaskListItem, UserStats, UserWithMetrics } from "@/app/types/types";
 
 // --- TYPES ---
 // (Mantenemos tus tipos igual, omitidos aquí por brevedad para ir a la lógica)
@@ -60,17 +59,144 @@ export const dashboardDb = {
     };
   },
 
-  async getUserTasks(userId: string): Promise<DashboardTask[]> {
-    return await sql<DashboardTask>`
-      SELECT t.*, u.name as assigned_by_name
+  async getUserTasks(userId: string): Promise<DashboardTaskListItem[]> {
+    return await sql<DashboardTaskListItem>`
+      SELECT
+        t.id,
+        t.title,
+        t.description,
+        t.status,
+        t.progress,
+        t.due_date
       FROM tasks t
-      LEFT JOIN users u ON u.id = t.assigned_by
       WHERE t.user_id = ${userId}
-      ORDER BY 
-        CASE t.status WHEN 'in-progress' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END,
-        t.due_date ASC, t.created_at DESC
+      ORDER BY
+        CASE t.status
+          WHEN 'in-progress' THEN 1
+          WHEN 'pending' THEN 2
+          ELSE 3
+        END,
+        t.due_date ASC,
+        t.created_at DESC
     `;
   },
+
+async getUserTaskById(
+  userId: string,
+  taskId: string
+): Promise<DashboardTask | null> {
+  const rows = await sql<DashboardTask>`
+    SELECT
+      t.id,
+      t.template_id,
+      t.title,
+      t.description,
+      t.status,
+      t.progress,
+      t.assigned_date,
+      t.due_date,
+      t.completed_date,
+      t.details,
+      tt.requirements,
+      u.name AS assigned_by_name,
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', r.id,
+              'title', r.title,
+              'type', r.type,
+              'url', r.url
+            )
+            ORDER BY r.created_at DESC
+          )
+          FROM resources r
+          WHERE r.id IN (
+  SELECT id FROM (
+    SELECT
+      CASE
+        WHEN jsonb_typeof(value) = 'number' THEN (value::text)::int
+        WHEN jsonb_typeof(value) = 'string'
+          AND trim(both '"' from value::text) ~ '^[0-9]+$'
+        THEN (trim(both '"' from value::text))::int
+        ELSE NULL
+      END AS id
+    FROM jsonb_array_elements(COALESCE(tt.requirements, '[]'::jsonb)) AS value
+  ) sub
+  WHERE id IS NOT NULL
+)
+        ),
+        '[]'::json
+      ) AS resources
+    FROM tasks t
+    LEFT JOIN task_templates tt ON tt.id = t.template_id
+    LEFT JOIN users u ON u.id = t.assigned_by
+    WHERE t.user_id = ${userId}
+      AND t.id = ${taskId}
+    LIMIT 1
+  `;
+
+  return rows[0] ?? null;
+},
+
+
+async getAdminUserTaskById(
+  userId: string,
+  taskId: string
+): Promise<DashboardTask | null> {
+  const rows = await sql<DashboardTask>`
+    SELECT
+      t.id,
+      t.template_id,
+      t.title,
+      t.description,
+      t.status,
+      t.progress,
+      t.assigned_date,
+      t.due_date,
+      t.completed_date,
+      t.details,
+      tt.requirements,
+      u.name AS assigned_by_name,
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', r.id,
+              'name', r.title,
+              'type', r.type,
+              'url', r.url
+            )
+            ORDER BY r.created_at DESC
+          )
+          FROM resources r
+          WHERE r.id IN (
+            SELECT id FROM (
+              SELECT
+                CASE
+                  WHEN jsonb_typeof(value) = 'number' THEN (value::text)::int
+                  WHEN jsonb_typeof(value) = 'string'
+                    AND trim(both '"' from value::text) ~ '^[0-9]+$'
+                  THEN (trim(both '"' from value::text))::int
+                  ELSE NULL
+                END AS id
+              FROM jsonb_array_elements(COALESCE(tt.requirements, '[]'::jsonb)) AS value
+            ) sub
+            WHERE id IS NOT NULL
+          )
+        ),
+        '[]'::json
+      ) AS resources
+    FROM tasks t
+    LEFT JOIN task_templates tt ON tt.id = t.template_id
+    LEFT JOIN users u ON u.id = t.assigned_by
+    WHERE t.user_id = ${userId}
+      AND t.id = ${taskId}
+    LIMIT 1
+  `;
+
+  return rows[0] ?? null;
+},
 
   async updateTaskStatus(taskId: string, status: string): Promise<void> {
     await sql`
@@ -597,30 +723,6 @@ async createEvaluationTemplate(template: {
   return rows[0].id;
 },
 
-async updateEvaluationScoreByEmailAndForm(data: { 
-  email: string; 
-  score: number; 
-  googleFormId: string 
-}) {
-  const result = await sql`
-    UPDATE evaluations
-    SET
-      score = ${data.score},
-      status = 'completed',
-      completed_date = CURRENT_TIMESTAMP,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE user_id = (SELECT id FROM users WHERE email = ${data.email} LIMIT 1)
-      AND template_id = (SELECT id FROM evaluation_templates WHERE google_form_id = ${data.googleFormId} LIMIT 1)
-      AND status != 'completed'
-    RETURNING id;
-  `;
-
-  return {
-    success: result.length > 0,
-    evaluationId: result.length > 0 ? result[0].id : null
-  };
-},
-
 
 async publishEvaluationTemplate(templateId: string) {
   await sql`
@@ -670,12 +772,6 @@ async getUserEvaluations(userId: string) {
     INNER JOIN evaluation_templates et ON et.id = e.template_id
     WHERE e.user_id = ${userId}
     ORDER BY
-      CASE e.status
-        WHEN 'in_progress' THEN 1
-        WHEN 'pending' THEN 2
-        WHEN 'completed' THEN 3
-        ELSE 4
-      END,
       e.due_date ASC,
       e.created_at DESC
   `;
@@ -697,7 +793,7 @@ async getUserEvaluations(userId: string) {
   }));
 },
 
-async startEvaluation(evaluationId: string, userId: string) {
+/* async startEvaluation(evaluationId: string, userId: string) {
   await sql`
     UPDATE evaluations
     SET
@@ -706,7 +802,7 @@ async startEvaluation(evaluationId: string, userId: string) {
     WHERE id = ${evaluationId}
       AND user_id = ${userId}
   `;
-},
+}, */
 
 async submitEvaluation(data: {
   evaluationId: string;
@@ -742,7 +838,6 @@ async assignEvaluationTemplateToUsers(data: {
       FROM evaluations
       WHERE template_id = ${data.templateId}
         AND user_id = ${userId}
-        AND status IN ('pending', 'in_progress')
       LIMIT 1
     `;
 
@@ -764,7 +859,7 @@ async assignEvaluationTemplateToUsers(data: {
         ${data.templateId},
         ${userId},
         ${data.assignedBy},
-        'pending',
+        0,
         CURRENT_TIMESTAMP,
         ${data.dueDate ?? null},
         0,
