@@ -4,7 +4,7 @@ import { formatDateShort } from "@/lib/utils";
 
 import { StatItem } from "./StatItem";
 import { EVALUATION_TYPE_LABELS, MODE, TEMPLATE_STATUS_LABELS } from "@/lib/constants";
-import { EvaluationTemplateItem } from "@/app/types/types";
+import { EvaluationTemplateItem } from "@/types";
 
 interface EvaluationCardProps {
   evaluation: EvaluationTemplateItem;
@@ -51,8 +51,6 @@ export function EvaluationCard({
 
         <div className="flex justify-between border-t border-gray-50 pt-3 mb-4 text-center">
           <StatItem label="Asignados" value={evaluation.assignedUsers} />
-          {/* <StatItem label="Respuestas" value={evaluation.responses} />
-          <StatItem label="Progreso" value={`${evaluation.completionRate}%`} /> */}
         </div>
       </div>
 

@@ -6,20 +6,20 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronRight,
-  ClipboardCheck,
   Clock3,
   FileText,
   Loader2,
   PlayCircle,
 } from "lucide-react";
-import EvaluationFormModal from "./dashboard/EvaluationFormModal";
-import { finishEvaluation, startEvaluation } from "@/services/formServicesApi";
+
+import { finishEvaluation, startEvaluation } from "@/services/form";
 
 import { formatDateShort } from "@/lib/utils";
 import { EVALUATION_TYPE_LABELS } from "@/lib/constants";
-import { EvaluationType } from "@/app/types/types";
+import { EvaluationType } from "@/types";
+import EvaluationFormModal from "../EvaluationFormModal";
 
-type EvaluationStatus = 0 | 1 | 2 | 3;
+type EvaluationStatus = 'pending' | 'in_progress' | 'completed' | 'expired';
 
 interface EvaluationDetails {
   instructions?: string;
@@ -53,18 +53,6 @@ interface StatusConfig {
   dot: string;
 }
 
-/* const formatDateShort = (date: string | null | undefined) => {
-  if (!date) return "";
-  const cleanDate = date.replace(/"/g, '').trim();
-  const newDate = new Date(cleanDate);
-
-  if (isNaN(newDate.getTime())) {
-    return "Fecha inválida";
-  }
-
-  return newDate.toLocaleDateString('es-ES');
-}; */
-
 function isEvaluationExpired(dueDate?: string | null) {
   if (!dueDate) return false;
 
@@ -76,9 +64,6 @@ function isEvaluationExpired(dueDate?: string | null) {
 
   today.setHours(0, 0, 0, 0);
   due.setHours(0, 0, 0, 0);
-
-  console.log("Hoy:", today.toDateString()); //controlar la fecha con la q guarda..
-  console.log("Vence:", due.toDateString());
 
   return today > due;
 }
@@ -101,43 +86,35 @@ function parseDetails(details: UserEvaluation["details"]): EvaluationDetails {
   return parseJson<EvaluationDetails>(details, {});
 }
 
-function normalizeStatus(status?: number | null): EvaluationStatus {
-  if (status === 0 || status === 1 || status === 2 || status === 3) {
-    return status;
-  }
-
-  return 0;
-}
-
 function getStatusConfig(status: EvaluationStatus): StatusConfig {
   switch (status) {
-    case 0:
+    case 'pending':
       return {
         label: "Pendiente",
         icon: AlertCircle,
         badge: "bg-amber-100 text-amber-700 border-amber-200",
         dot: "bg-amber-500",
       };
-    case 1:
-      return {
-        label: "Comenzada",
-        icon: ClipboardCheck,
-        badge: "bg-violet-100 text-violet-700 border-violet-200",
-        dot: "bg-violet-500",
-      };
-    case 2:
+    case 'in_progress':
       return {
         label: "En progreso",
         icon: PlayCircle,
         badge: "bg-blue-100 text-blue-700 border-blue-200",
         dot: "bg-blue-500",
       };
-    case 3:
+    case 'completed':
       return {
         label: "Completada",
         icon: CheckCircle2,
         badge: "bg-emerald-100 text-emerald-700 border-emerald-200",
         dot: "bg-emerald-500",
+      };
+    case 'expired':
+      return {
+        label: "Vencida",
+        icon: AlertCircle,
+        badge: "bg-red-100 text-red-700 border-red-200",
+        dot: "bg-red-500",
       };
     default:
       return {
@@ -163,7 +140,7 @@ function getEvaluationScore(evaluation: UserEvaluation) {
 }
 
 function canStartEvaluation(status: EvaluationStatus) {
-  return status === 0 || status === 1;
+  return status === 'pending' || status === 'in_progress';
 }
 
 function SummaryStatCard({
@@ -192,7 +169,7 @@ function EvaluationsListItem({
   isSelected: boolean;
   onSelect: (id: string) => void;
 }) {
-  const status = normalizeStatus(evaluation.status);
+  const status = evaluation.status ?? 'pending';
   const statusConfig = getStatusConfig(status);
   const StatusIcon = statusConfig.icon;
 
@@ -349,7 +326,7 @@ function EvaluationDetailMetrics({
       <DetailMetricCard
         icon={<CheckCircle2 size={16} className="text-emerald-600" />}
         title="Resultado"
-        value={evaluation.status === 3 ? evaluation.score : "-"}
+        value={evaluation.status === 'completed' ? evaluation.score : "-"}
       />
     </div>
   );
@@ -427,15 +404,14 @@ function EvaluationDetail({
   onStart: () => void;
 }) {
   const details = parseDetails(evaluation.details);
-  const normalizedStatus = normalizeStatus(evaluation.status);
-  const statusConfig = getStatusConfig(normalizedStatus);
-  const canStart = canStartEvaluation(normalizedStatus);
+  const status = evaluation.status ?? 'pending';
+  const statusConfig = getStatusConfig(status);
+  const canStart = canStartEvaluation(status);
 
   const isExpired = isEvaluationExpired(evaluation.dueDate);
-  const isCompleted = normalizedStatus === 3;
+  const isCompleted = status === 'completed';
   const showExpiredMessage = isExpired && !isCompleted;
 
-  console.log("evaluation", evaluation)
   return (
     <div className="space-y-6">
       <EvaluationDetailHeader evaluation={evaluation} statusConfig={statusConfig} />
@@ -453,31 +429,16 @@ function EvaluationDetail({
             </span>
           </div>
         </div>
-      ) : (
-        !evaluation.online ?
-          <div className="flex justify-end">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 shadow-sm">
-
-              {/*         <div className="flex gap-0.5">
-          <span className="w-1 h-1 bg-blue-400 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
-          <span className="w-1 h-1 bg-blue-400 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
-          <span className="w-1 h-1 bg-blue-400 rounded-full animate-bounce"></span>
-        </div> */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-tight leading-none">
-                  Pendiente de carga
-                </span>
-              </div>
-            </div>
+      ) : !evaluation.online ? (
+        <div className="flex justify-end">
+          <div className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-1.5 text-blue-700 shadow-sm">
+            <span className="text-[10px] font-bold uppercase tracking-tight leading-none">
+              Pendiente de carga
+            </span>
           </div>
-          :
-          <EvaluationDetailActions
-            canStart={canStart}
-            starting={starting}
-            onStart={onStart}
-          />
-
-
+        </div>
+      ) : (
+        <EvaluationDetailActions canStart={canStart} starting={starting} onStart={onStart} />
       )}
 
       <EvaluationDetailDates evaluation={evaluation} />
@@ -594,14 +555,10 @@ export default function UserEvaluationsPanel() {
   }, [evaluations, selectedEvaluationId]);
 
   const stats = useMemo(() => {
-    const normalized = evaluations.map((evaluation) =>
-      normalizeStatus(evaluation.status)
-    );
-
     return {
-      pending: normalized.filter((status) => status === 0 || status === 1).length,
-      inProgress: normalized.filter((status) => status === 2).length,
-      completed: normalized.filter((status) => status === 3).length,
+      pending: evaluations.filter((e) => e.status === 'pending').length,
+      inProgress: evaluations.filter((e) => e.status === 'in_progress').length,
+      completed: evaluations.filter((e) => e.status === 'completed').length,
     };
   }, [evaluations]);
 
