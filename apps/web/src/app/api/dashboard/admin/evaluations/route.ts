@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { evaluationsDb } from "@/lib/db/evaluations-db";
 
 const errorResponse = (msg: string, status = 500) => 
   NextResponse.json({ error: msg }, { status });
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       return errorResponse("Faltan datos requeridos (templateId o userIds)", 400);
     }
 
-    await dashboardDb.assignEvaluationTemplateToUsers({
+    await evaluationsDb.assignEvaluationTemplateToUsers({
       templateId,
       userIds,
       assignedBy: session.userId,
@@ -29,11 +29,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true }, { status: 201 });
 
   } catch (error: any) {
-    console.error("❌ ERROR AL ASIGNAR EVALUACIÓN:", error.message);
+    console.error("âŒ ERROR AL ASIGNAR EVALUACIÃ“N:", error.message);
     
     return NextResponse.json(
       { 
-        error: "Error interno al asignar la evaluación", 
+        error: "Error interno al asignar la evaluaciÃ³n", 
         technical_details: error.message 
       }, 
       { status: 500 }
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     if (!templateId) return errorResponse("templateId es requerido", 400);
 
-    const users = await dashboardDb.getAssignedUsersByTemplate(templateId);
+    const users = await evaluationsDb.getAssignedUsersByTemplate(templateId);
 
     // Formateo uniforme
     const formatted = users.map(u => ({
@@ -68,13 +68,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(formatted);
 
   } catch (error: any) {
-    console.error("❌ ERROR GET assigned users:", error.message);
+    console.error("âŒ ERROR GET assigned users:", error.message);
     return errorResponse(error.message);
   }
 }
 
 // =========================
-// PUT: Desasignar usuario de una evaluación
+// PUT: Desasignar usuario de una evaluaciÃ³n
 // =========================
 export async function PUT(request: NextRequest) {
   try {
@@ -87,11 +87,11 @@ export async function PUT(request: NextRequest) {
       return errorResponse("templateId y userId son requeridos", 400);
     }
 
-    const deleted = await dashboardDb.unassignUserFromEvaluation(templateId, userId);
+    const deleted = await evaluationsDb.unassignUserFromEvaluation(templateId, userId);
 
     if (!deleted) {
       return errorResponse(
-        "No se pudo desasignar (quizás ya completó la evaluación)", 
+        "No se pudo desasignar (quizÃ¡s ya completÃ³ la evaluaciÃ³n)", 
         400
       );
     }
@@ -99,7 +99,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ success: true });
 
   } catch (error: any) {
-    console.error("❌ ERROR PUT unassign user:", error.message);
+    console.error("âŒ ERROR PUT unassign user:", error.message);
     return errorResponse(error.message);
   }
 }

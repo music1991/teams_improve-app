@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { analyticsDb } from "@/lib/db/analytics-db";
 
 // --- HELPERS ---
 const errorResponse = (msg: string, status = 500, details?: any) =>
@@ -29,13 +29,13 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const period = parsePeriod(searchParams.get("period"));
 
-    const ranking = await dashboardDb.getAdminTeamRanking(period);
+    const ranking = await analyticsDb.getAdminTeamRanking(period);
 
     return NextResponse.json(ranking);
   } catch (error: any) {
-    console.error("❌ ERROR EN GET TEAM RANKING:");
+    console.error("âŒ ERROR EN GET TEAM RANKING:");
     console.error("Mensaje:", error.message);
-    console.error("Código DB:", error.code);
+    console.error("CÃ³digo DB:", error.code);
     console.error("Stack:", error.stack);
 
     return NextResponse.json(
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
         code: error.code,
         hint:
           error.hint ||
-          "Verifica que exista dashboardDb.getAdminTeamRanking(period)",
+          "Verifica que exista analyticsDb.getAdminTeamRanking(period)",
       },
       { status: 500 }
     );

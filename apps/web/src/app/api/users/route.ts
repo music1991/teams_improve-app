@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { tasksDb } from "@/lib/db/tasks-db";
 import { formatUser } from "../dashboard/admin/users/route";
+import bcrypt from "bcryptjs";
+import { randomUUID } from "crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +32,7 @@ export async function GET(req: Request) {
     try {
       const socketUrl = `${urlService}/online-ids?t=${Date.now()}`;
 
-   //   console.log("🚀 Intentando llamar a:", socketUrl);
+   //   console.log("ðŸš€ Intentando llamar a:", socketUrl);
 
       const socketRes = await fetch(socketUrl, {
         method: 'GET',
@@ -42,12 +44,12 @@ export async function GET(req: Request) {
 
       if (socketRes.ok) {
         onlineIds = await socketRes.json();
-     //   console.log("✅ Respuesta del Socket Server:", onlineIds);
+     //   console.log("âœ… Respuesta del Socket Server:", onlineIds);
       } else {
-     //   console.error("⚠️ El Socket Server respondió con status:", socketRes.status);
+     //   console.error("âš ï¸ El Socket Server respondiÃ³ con status:", socketRes.status);
       }
     } catch (e: any) {
-   //   console.error("❌ Error de red conectando al Socket Server:", e.message);
+   //   console.error("âŒ Error de red conectando al Socket Server:", e.message);
     }
 
     if (id) {
@@ -57,7 +59,7 @@ export async function GET(req: Request) {
     }
 
  
-    const users = await dashboardDb.getAllUsers();
+    const users = await tasksDb.getAllUsers();
     if (!users) return jsonResponse([], 200);
     return jsonResponse(users.map(u => formatUser(u, onlineIds)));
 
@@ -65,6 +67,43 @@ export async function GET(req: Request) {
     return jsonResponse({
       error: "Internal Server Error",
       detail: process.env.NODE_ENV !== "production" ? err.message : undefined
+    }, 500);
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const session = await getSession();
+    if (!session) return jsonResponse({ error: "Unauthorized" }, 401);
+    if (session.role !== "admin") return jsonResponse({ error: "Forbidden" }, 403);
+
+    const body = await req.json();
+    const { name, email, password, role } = body as {
+      name?: string;
+      email?: string;
+      password?: string;
+      role?: string;
+    };
+
+    if (!name?.trim()) return jsonResponse({ error: "El nombre es requerido" }, 400);
+    if (!email?.trim()) return jsonResponse({ error: "El correo es requerido" }, 400);
+    if (!password || password.length < 6) return jsonResponse({ error: "La contraseña debe tener al menos 6 caracteres" }, 400);
+    if (role !== "user" && role !== "admin") return jsonResponse({ error: "Rol inválido" }, 400);
+
+    const existing = await db.getUserByEmail(email);
+    if (existing) return jsonResponse({ error: "Ya existe un usuario con ese correo" }, 409);
+
+    const id = randomUUID();
+    const password_hash = await bcrypt.hash(password, 10);
+
+    await db.insertUser({ id, name: name.trim(), email: email.trim(), password_hash, role });
+    await db.markVerifiedById(id);
+
+    return jsonResponse({ success: true, id }, 201);
+  } catch (err: any) {
+    return jsonResponse({
+      error: "Internal Server Error",
+      detail: process.env.NODE_ENV !== "production" ? err.message : undefined,
     }, 500);
   }
 }
