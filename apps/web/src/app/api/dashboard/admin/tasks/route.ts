@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { tasksDb } from "@/lib/db/tasks-db";
+import { trainingDb } from "@/lib/db/training-db";
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Cada usuario obtiene sus tareas asignadas
-    const tasks = await dashboardDb.getAssignedTasksForAdmin(); //getUserTasks ??
+    const tasks = await tasksDb.getAssignedTasksForAdmin(); //getUserTasks ??
 
     return NextResponse.json({ tasks });
 
@@ -45,13 +46,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
 
-      const taskId = await dashboardDb.assignTask({
+      const taskId = await tasksDb.assignTask({
         templateId: data.templateId,
         userId: data.userId,
         assignedBy: session.userId,
         title: data.title,
         description: data.description,
         dueDate: data.dueDate,
+        trainingLineId: data.trainingLineId ?? null,
         details: data.details
       });
 
@@ -65,15 +67,15 @@ export async function POST(request: NextRequest) {
     // UPDATE TASK STATUS
     // ======================================
     if (action === "update-task-status") {
+      const task = await tasksDb.getTaskById(data.taskId);
 
-      await dashboardDb.updateTaskStatus(
-        data.taskId,
-        data.status
-      );
+      await tasksDb.updateTaskStatus(data.taskId, data.status);
 
-      return NextResponse.json({
-        success: true
-      });
+      if (data.status === "completed" && task?.training_line_id) {
+        await trainingDb.recalculateProgress(task.user_id, task.training_line_id);
+      }
+
+      return NextResponse.json({ success: true });
     }
 
     return NextResponse.json(

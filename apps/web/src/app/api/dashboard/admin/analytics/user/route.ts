@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { analyticsDb } from "@/lib/db/analytics-db";
 
-// --- HELPERS ---
-const errorResponse = (msg: string, status = 500, details?: any) =>
-  NextResponse.json(
-    { error: msg, ...(details && { technical_details: details }) },
-    { status }
-  );
+const errorResponse = (msg: string, status = 500) =>
+  NextResponse.json({ error: msg }, { status });
 
 const authCheck = async () => {
   const session = await getSession();
@@ -15,31 +11,15 @@ const authCheck = async () => {
   return session;
 };
 
-// --- GET: lista simple de usuarios para filtros del módulo analytics ---
 export async function GET() {
   try {
     const session = await authCheck();
     if (!session) return errorResponse("Unauthorized", 401);
 
-    const users = await dashboardDb.getAnalyticsUsers();
-
+    const users = await analyticsDb.getAnalyticsUsers();
     return NextResponse.json(users);
-  } catch (error: any) {
-    console.error("❌ ERROR EN GET ANALYTICS USERS:");
-    console.error("Mensaje:", error.message);
-    console.error("Código DB:", error.code);
-    console.error("Stack:", error.stack);
-
-    return NextResponse.json(
-      {
-        error: "Error interno al obtener usuarios para analytics",
-        message: error.message,
-        code: error.code,
-        hint:
-          error.hint ||
-          "Verifica que exista dashboardDb.getAnalyticsUsers()",
-      },
-      { status: 500 }
-    );
+  } catch (error) {
+    console.error("Error en GET analytics users:", error);
+    return errorResponse("Error interno al obtener usuarios para analytics");
   }
 }

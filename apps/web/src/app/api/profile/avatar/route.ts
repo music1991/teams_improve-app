@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { dashboardDb } from "@/lib/dashboard-db";
+import { tasksDb } from "@/lib/db/tasks-db";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET(req: Request) {
 
     if (!targetId) return new Response("Unauthorized", { status: 401 });
 
-    const row = await dashboardDb.getUserAvatar(targetId);
+    const row = await tasksDb.getUserAvatar(targetId);
 
     // Si la fila no existe o el blob es nulo en la DB
     if (!row || !row.avatar_blob) {
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     return new Response(body, {
       status: 200,
       headers: {
-        // Usamos el MIME guardado que ya vimos que en Neon está bien (image/jpeg)
+        // Usamos el MIME guardado que ya vimos que en Neon estÃ¡ bien (image/jpeg)
         "Content-Type": row.avatar_mime || "image/jpeg",
         "Content-Length": String(body.length),
         "Cache-Control": "no-store, must-revalidate",
@@ -52,7 +52,7 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "File too large" }, { status: 413 });
     }
 
-    await dashboardDb.updateUserAvatar(session.userId, buffer, contentType);
+    await tasksDb.updateUserAvatar(session.userId, buffer, contentType);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
@@ -64,9 +64,10 @@ export async function DELETE() {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await dashboardDb.deleteUserAvatar(session.userId);
+    await tasksDb.deleteUserAvatar(session.userId);
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
+

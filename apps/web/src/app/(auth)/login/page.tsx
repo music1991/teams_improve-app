@@ -1,6 +1,6 @@
 "use client";
 
-import PasswordField from "@/components/PasswordField";
+import PasswordField from "@/components/shared/PasswordField";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,8 +63,13 @@ export default function LoginPage() {
   };
 
   const userAdmin = {
-    email: "admin@gmail.com",
-    password: "admin"
+    email: "carlos@teamsimprove.com",
+    password: "Admin2024!"
+  };
+
+  const userNormal = {
+    email: "lucia@teamsimprove.com",
+    password: "User2024!"
   };
 
 
@@ -136,7 +141,7 @@ export default function LoginPage() {
       </div>
       
 {/* Estas Partes Son Temporales */}
-      <div className="mt-12 flex gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex-col">
+{/*       <div className="mt-12 flex gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex-col">
         <div className="flex flex-col mt-3 mb-3 items-center justify-center">
           <div className="mb-4 text-center">
             <span role="img" aria-label="key">🔑</span>
@@ -162,9 +167,9 @@ export default function LoginPage() {
         >
           Use Admin Account
         </button>
-      </div>
+      </div> */}
 
-      <div className="mt-12 flex gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex-col">
+{/*       <div className="mt-12 flex gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex-col">
         <div className="flex flex-col mt-3 mb-3 items-center justify-center">
           <div className="mb-4 text-center">
             <span role="img" aria-label="key">🔑</span>
@@ -174,23 +179,23 @@ export default function LoginPage() {
           </div>
           <span>
             <span className="font-medium">Email:</span>{" "}
-            <code className="font-mono">{"sebastians201991@gmail.com"}</code>{" "}
+            <code className="font-mono">{userNormal.email}</code>{" "}
           </span>
           <span>
             <span className="font-medium">Password:</span>{" "}
-            <code className="font-mono">{"Practicante.1"}</code>
+            <code className="font-mono">{userNormal.password}</code>
           </span>
         </div>
         <button
           type="button"
-          onClick={() => setForm({ email: "sebastians201991@gmail.com", password: "Practicante.1" })}
+          onClick={() => setForm({ email: userNormal.email, password: userNormal.password })}
           className="mt-3 bg-green-200 hover:bg-green-300 text-green-800 px-4 py-2 rounded-md transition-all duration-200 active:scale-95 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           disabled={loading}
           suppressHydrationWarning
         >
           Use User Account
         </button>
-      </div>
+      </div> */}
     </form>
   );
 }

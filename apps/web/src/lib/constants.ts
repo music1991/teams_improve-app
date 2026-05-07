@@ -3,7 +3,7 @@ import type {
   EvaluationType,
   Mode,
   NewEvaluationFormData,
-} from "../app/types/types";
+} from "@/types";
 
 export const EVALUATION_TYPE_LABELS: Record<EvaluationType, string> = {
   environment: "Clima Laboral",
@@ -29,4 +29,5 @@ export const INITIAL_EVALUATION_FORM: NewEvaluationFormData = {
   dueDate: "",
   google_form_id: "",
   online: true,
+  max_score: 0,
 };
