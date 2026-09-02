@@ -155,6 +155,20 @@ export interface EvaluationTemplateItem {
   online: boolean;
 }
 
+export interface EvaluationResultRow {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  status: EvaluationAssignmentStatus;
+  dueDate: string | null;
+  completedDate: string | null;
+  score: number | null;
+  maxScore: number | null;
+  passingScorePct: number;
+  responses: Record<string, string | string[]> | null;
+}
+
 export interface AdminUser {
   id: string;
   name: string;
@@ -170,6 +184,7 @@ export interface NewEvaluationFormData {
   google_form_id: string;
   online: boolean;
   max_score: number;
+  passing_score_pct: number;
 }
 
 export interface AssignmentUser extends AdminUser {
