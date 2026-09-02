@@ -13,8 +13,9 @@ import {
   X,
 } from "lucide-react";
 
-import { finishEvaluation, startEvaluation } from "@/services/form";
-import { formatDateShort } from "@/lib/utils";
+import { startEvaluation } from "@/services/form";
+import { formatDateShort, isEvaluationExpired } from "@/lib/utils";
+import { isEvaluationApproved } from "@/lib/formulas";
 import { EVALUATION_TYPE_LABELS } from "@/lib/constants";
 import { EvaluationType } from "@/types";
 import EvaluationFormModal from "../EvaluationFormModal";
@@ -33,27 +34,18 @@ interface UserEvaluation {
   title: string;
   description?: string;
   status?: EvaluationStatus | null;
-  assigned_date?: string;
+  assignedDate?: string;
   dueDate?: string;
   started_at?: string | null;
   submitted_at?: string | null;
   score: number | null;
-  max_score?: number | null;
+  maxScore?: number | null;
+  passingScorePct?: number;
   details?: EvaluationDetails | string | null;
-  assigned_by_name?: string | null;
+  assignedByName?: string | null;
   google_form_id?: string | null;
   type: string;
   online: boolean;
-}
-
-function isEvaluationExpired(dueDate?: string | null) {
-  if (!dueDate) return false;
-  const due = new Date(dueDate.replace(/"/g, "").trim());
-  if (isNaN(due.getTime())) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  due.setHours(0, 0, 0, 0);
-  return today > due;
 }
 
 function parseJson<T>(value: T | string | null | undefined, fallback: T): T {
@@ -69,9 +61,15 @@ function parseDetails(details: UserEvaluation["details"]): EvaluationDetails {
 }
 
 function getEvaluationScore(ev: UserEvaluation) {
-  if (ev.score != null && ev.max_score != null) return `${ev.score}/${ev.max_score}`;
+  if (ev.score != null && ev.maxScore != null) return `${ev.score}/${ev.maxScore}`;
   if (ev.score != null) return `${ev.score}`;
   return null;
+}
+
+function getApprovalLabel(ev: UserEvaluation): { text: string; approved: boolean } | null {
+  if (ev.status !== "completed" || ev.score == null || ev.maxScore == null) return null;
+  const approved = isEvaluationApproved(ev.score, ev.maxScore, ev.passingScorePct);
+  return { text: approved ? "Aprobada" : "No aprobada", approved };
 }
 
 const COLUMN_CONFIG: Record<EvaluationStatus, {
@@ -125,9 +123,10 @@ function EvalCard({
 }) {
   const rawStatus = evaluation.status ?? "pending";
   const isExpired = isEvaluationExpired(evaluation.dueDate) && rawStatus !== "completed";
-  const status: EvaluationStatus = isExpired && rawStatus === "pending" ? "expired" : rawStatus;
+  const status: EvaluationStatus = isExpired ? "expired" : rawStatus;
   const config = COLUMN_CONFIG[status];
   const score = getEvaluationScore(evaluation);
+  const approval = getApprovalLabel(evaluation);
 
   return (
     <button
@@ -147,6 +146,15 @@ function EvalCard({
           {config.label}
         </span>
         <div className="flex items-center gap-2">
+          {approval && (
+            <span
+              className={`text-[11px] font-semibold ${
+                approval.approved ? "text-emerald-600" : "text-red-600"
+              }`}
+            >
+              {approval.text}
+            </span>
+          )}
           {score && (
             <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
               <BarChart3 size={11} />
@@ -216,10 +224,11 @@ function EvalDrawer({
 }) {
   const rawStatus = evaluation.status ?? "pending";
   const isExpired = isEvaluationExpired(evaluation.dueDate) && rawStatus !== "completed";
-  const status: EvaluationStatus = isExpired && rawStatus === "pending" ? "expired" : rawStatus;
+  const status: EvaluationStatus = isExpired ? "expired" : rawStatus;
   const config = COLUMN_CONFIG[status];
   const details = parseDetails(evaluation.details);
   const score = getEvaluationScore(evaluation);
+  const approval = getApprovalLabel(evaluation);
   const canStart = (rawStatus === "pending" || rawStatus === "in_progress") && !isExpired && evaluation.online;
 
   return (
@@ -275,6 +284,18 @@ function EvalDrawer({
             </div>
           </div>
 
+          {approval && (
+            <div
+              className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+                approval.approved
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              {approval.text}
+            </div>
+          )}
+
           {details.instructions && (
             <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
               <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-400">Instrucciones</p>
@@ -291,7 +312,12 @@ function EvalDrawer({
             </div>
             <div>
               <p className="font-medium text-gray-500 mb-0.5">Asignada</p>
-              <p className="text-gray-700">{formatDateShort(evaluation.assigned_date!)}</p>
+              <p className="text-gray-700">
+                {formatDateShort(evaluation.assignedDate)}
+                {evaluation.assignedByName && (
+                  <span className="text-gray-400"> por {evaluation.assignedByName}</span>
+                )}
+              </p>
             </div>
           </div>
 
@@ -349,11 +375,11 @@ export default function UserEvaluationsPanel() {
         const s = e.status ?? "pending";
         return s === "pending" && !isEvaluationExpired(e.dueDate);
       }),
-      in_progress: evaluations.filter((e) => e.status === "in_progress"),
+      in_progress: evaluations.filter((e) => e.status === "in_progress" && !isEvaluationExpired(e.dueDate)),
       completed: evaluations.filter((e) => e.status === "completed"),
       expired: evaluations.filter((e) => {
         const s = e.status ?? "pending";
-        return s === "expired" || (s === "pending" && isEvaluationExpired(e.dueDate));
+        return (s === "pending" || s === "in_progress") && isEvaluationExpired(e.dueDate);
       }),
     };
   }, [evaluations]);
@@ -400,18 +426,12 @@ export default function UserEvaluationsPanel() {
   };
 
   const handleCloseFormModal = async () => {
-    try {
-      if (selectedId) {
-        const success = await finishEvaluation(selectedId);
-        if (success) await fetchEvaluations();
-      }
-    } catch {
-      // silent
-    } finally {
-      setIsFormModalOpen(false);
-      setActiveGoogleFormId(null);
-      setActiveGoogleFormTitle("");
-    }
+    setIsFormModalOpen(false);
+    setActiveGoogleFormId(null);
+    setActiveGoogleFormTitle("");
+    // El cierre del modal no confirma el envío del formulario: el estado
+    // "completed" y el score solo los asigna el webhook de Google Forms.
+    await fetchEvaluations();
   };
 
   useEffect(() => { fetchEvaluations(); }, []);
