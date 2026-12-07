@@ -1,92 +1,77 @@
 # Teams Improve
 
-**Teams Improve** is a work-in-progress web application built with **Next.js** and focused on improving team performance through KPIs and task management.
+> **University thesis project.** Teams Improve was developed as my final thesis project for the
+> **Information Systems Engineering** degree at **UTN – Facultad Regional Tucumán**.
+> The public demo has been taken down now that the thesis is finished; the source code remains here as a reference.
 
-The project applies modern full-stack best practices, including secure authentication, scalable architecture, and environment-based deployments.
+Full-stack web platform to **improve team performance**: task management, performance evaluations,
+KPIs and analytics, training plans with ROI tracking, and real-time user presence.
 
----
+## Features
 
-## Overview
+- **Authentication** — registration with email verification code, login with JWT in httpOnly cookies,
+  refresh tokens, password recovery by email, session guard and rate limiting.
+- **Roles** — separate admin and user dashboards with protected routes and API endpoints.
+- **Tasks** — task templates, assignment to users and progress tracking.
+- **Evaluations** — evaluation templates, assignment, results view and an approval workflow.
+- **Analytics** — user and team performance, team ranking and date-range filtering.
+- **Training** — training lines, courses, certifications, providers and sectors, with an ROI dashboard.
+- **Presence** — online users in real time through Socket.IO (see [services](https://github.com/music1991/services)).
+- **Profile** — editable avatar (upload + crop or generated with DiceBear) and theme selector.
 
-Teams Improve aims to help teams track key performance indicators, manage tasks, and improve collaboration using a structured and data-driven approach.
+## Tech stack
 
-The application leverages **Next.js App Router** for routing, server-side logic, and middleware, providing a solid foundation for future feature growth.
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui, Ant Design |
+| Backend | Next.js API routes, JWT (`jose`), bcrypt, Zod validation |
+| Data | PostgreSQL on Neon (`@neondatabase/serverless`) |
+| Email | Resend |
+| Real time | Socket.IO client + [services](https://github.com/music1991/services) backend |
+| Testing | Jest + Testing Library (unit), Cypress (end-to-end) |
+| Tooling | Turborepo monorepo, ESLint, Vercel |
 
----
+## Project structure
 
-## Current Features
+```
+apps/web/
+├── src/app/(auth)/      # login, register, verify, forgot and reset password
+├── src/app/(site)/      # admin and user dashboards, profile, users
+├── src/app/api/         # REST endpoints: auth, dashboard, training, profile, users
+├── src/components/      # dashboard, layout, profile, shared and UI components
+├── src/lib/db/          # data access layer split by domain
+├── src/__tests__/       # Jest unit tests
+└── cypress/e2e/         # end-to-end tests (auth, roles, kanban, evaluations, ROI, presence)
+```
 
-- User registration with email verification code (with resend and expiration)  
-- Secure login with hashed passwords using bcryptjs  
-- Session management with JWT stored in httpOnly cookies  
-- Route protection using Next.js middleware  
-- Logout and navigation protection for authenticated pages  
+## Getting started
 
----
-
-## Planned Features
-
-- Team and user management  
-- KPI creation, tracking, and visualization  
-- Task assignment and progress tracking  
-- Real API data fetching (replacing mocked data)  
-- Completed and refined UI/UX  
-
----
-
-## Tech Stack
-
-- Next.js  
-- React  
-- TypeScript  
-- Tailwind CSS  
-- PostgreSQL (Neon)  
-- Vercel (deployment & environment management)  
-- Resend (email verification emails)  
-
----
-
-## Architecture & Best Practices
-
-- Clear separation of concerns between API routes and UI components  
-- Secure authentication and session handling  
-- httpOnly cookies with `sameSite=lax`  
-- Cache prevention using `force-dynamic` and `no-store`  
-- Environment-based configuration (development and production)  
-- Reusable UI components (e.g. countdown timers)  
-- Clear user feedback via toasts and visual indicators  
-
----
-
-## Environment Setup
-
-Each deployment environment is connected to a dedicated branch:
-
-- **dev** – Development environment  
-- **main** – Production environment  
-
-This approach allows safe testing and development without impacting production data, while maintaining consistent schema and migrations across environments.
-
----
-
-## Development Status
-
-This project is **actively in development**.
-
-- Visual design is partially implemented  
-- Data fetching logic currently relies on mocked data  
-- API integration and core business logic are still in progress  
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js (latest LTS recommended)
-- npm or yarn
-
-### Installation
+Requirements: Node.js 20+, Yarn 1 and a PostgreSQL database.
 
 ```bash
-npm install
+yarn install
+# create apps/web/.env.local with the variables below
+yarn dev
+```
+
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `JWT_SECRET` / `JWT_EXPIRES` | Secret and lifetime of the session token |
+| `RESEND_API_KEY` / `EMAIL_FROM` | Email delivery for verification and password reset |
+| `ADMIN_EMAILS` | Comma-separated emails that get the admin role |
+| `NEXT_PUBLIC_APP_URL` | Public URL of the app |
+| `NEXT_PUBLIC_SERVICES_URL` | URL of the [services](https://github.com/music1991/services) backend |
+
+### Tests
+
+```bash
+cd apps/web
+yarn test          # unit tests (Jest)
+yarn test:e2e:ci   # end-to-end tests (Cypress, headless)
+```
+
+## Git workflow
+
+Each feature or fix lives in its own branch (`feature/*`, `fix/*`, `refactor/*`, `chore/*`), merged into
+`test`; `test` is merged into `main` for every release, tagged `vX.Y.Z`.
