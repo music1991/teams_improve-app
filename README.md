@@ -16,7 +16,7 @@ KPIs and analytics, training plans with ROI tracking, and real-time user presenc
 - **Evaluations** — evaluation templates, assignment, results view and an approval workflow.
 - **Analytics** — user and team performance, team ranking and date-range filtering.
 - **Training** — training lines, courses, certifications, providers and sectors, with an ROI dashboard.
-- **Presence** — online users in real time through Socket.IO (see [services](https://github.com/music1991/services)).
+- **Presence** — online users in real time through Socket.IO (see [teams_improve-service](https://github.com/music1991/teams_improve-service)).
 - **Profile** — editable avatar (upload + crop or generated with DiceBear) and theme selector.
 
 ## Tech stack
@@ -27,7 +27,7 @@ KPIs and analytics, training plans with ROI tracking, and real-time user presenc
 | Backend | Next.js API routes, JWT (`jose`), bcrypt, Zod validation |
 | Data | PostgreSQL on Neon (`@neondatabase/serverless`) |
 | Email | Resend |
-| Real time | Socket.IO client + [services](https://github.com/music1991/services) backend |
+| Real time | Socket.IO client + [teams_improve-service](https://github.com/music1991/teams_improve-service) backend |
 | Testing | Jest + Testing Library (unit), Cypress (end-to-end) |
 | Tooling | Turborepo monorepo, ESLint, Vercel |
 
@@ -61,7 +61,7 @@ yarn dev
 | `RESEND_API_KEY` / `EMAIL_FROM` | Email delivery for verification and password reset |
 | `ADMIN_EMAILS` | Comma-separated emails that get the admin role |
 | `NEXT_PUBLIC_APP_URL` | Public URL of the app |
-| `NEXT_PUBLIC_SERVICES_URL` | URL of the [services](https://github.com/music1991/services) backend |
+| `NEXT_PUBLIC_SERVICES_URL` | URL of the [teams_improve-service](https://github.com/music1991/teams_improve-service) backend |
 
 ### Tests
 
